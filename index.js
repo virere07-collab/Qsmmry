@@ -271,12 +271,28 @@ function onMessageReceived() {
     const P = pending.idx;
     if (chat.length < P + 2) return;
     if (!chat[P] || !chat[P].is_user) return;
-    if (!String(chat[P].mes || '').startsWith(pending.sig)) return;
-    if (chat.length - 1 !== P + 1) return;
-    if (chat[P + 1].is_user) return;
+    if (chat[chat.length - 1].is_user) return;
 
     pending.shown = true;
     setTimeout(() => openModal(P), 400);
+}
+
+// Fallback: finish a summary by hand using the last two messages
+// (second to last = your prompt, last = the character's summary).
+function finishLast() {
+    const chat = getContext().chat;
+    const P = chat.length - 2;
+    if (P < 0 || !chat[P].is_user || chat[chat.length - 1].is_user) {
+        toastr.error('The last two messages should be your prompt and the character\'s summary.');
+        return;
+    }
+    const sig = String(getSettings().prompt || '').trim().slice(0, 20);
+    if (!String(chat[P].mes || '').startsWith(sig)) {
+        toastr.error('The second to last message is not the summary prompt.');
+        return;
+    }
+    pending = { idx: P, time: Date.now(), sig: sig, shown: true };
+    openModal(P);
 }
 
 function onGenerationStopped() {
@@ -423,6 +439,7 @@ function addSettingsUI() {
 
             <div class="sb-row">
                 <div id="sb_now" class="menu_button">Summarize now</div>
+                <div id="sb_finish" class="menu_button">Finish last summary</div>
                 <div id="sb_clear" class="menu_button">Clear saved summaries</div>
             </div>
         </div>
@@ -459,6 +476,7 @@ function addSettingsUI() {
         applyInjection();
     });
     $('#sb_now').on('click', startSummary);
+    $('#sb_finish').on('click', finishLast);
     $('#sb_clear').on('click', async () => {
         if (!window.confirm('Delete all saved summaries in this chat?')) return;
         getState(true).memory = '';
@@ -491,6 +509,9 @@ jQuery(() => {
 
     const { eventSource, event_types } = getContext();
     eventSource.on(event_types.MESSAGE_RECEIVED, onMessageReceived);
+    if (event_types.CHARACTER_MESSAGE_RENDERED) {
+        eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, onMessageReceived);
+    }
     eventSource.on(event_types.MESSAGE_SENT, updateBell);
     eventSource.on(event_types.MESSAGE_DELETED, updateBell);
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
@@ -500,4 +521,4 @@ jQuery(() => {
 
     onChatChanged();
 });
-               
+       
