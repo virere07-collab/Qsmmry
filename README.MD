@@ -6,7 +6,7 @@ A SillyTavern extension for manual summaries with a reminder. A bell shows up ev
 
 ## How it works
 
-1. A 🔔 floats on your screen. Drag it anywhere you like.
+1. A 🔔 floats on your screen. Drag it anywhere you like (or put it in the bottom bar, see Settings).
 2. Once your chat reaches the message count you set (default 25), the bell turns gold, rings, glows, and shows a red count badge.
 3. Tap the bell. A small panel opens. Press **Summarize now**.
 4. Your summary prompt is sent automatically, and the character replies with the summary.
@@ -34,30 +34,33 @@ Tap the bell to open or close the panel. It has:
 ## Installation
 
 ### Manual
+
 1. Put all the files (`manifest.json`, `index.js`, `style.css`, `README.md`) in a folder named `summary-bell`.
-2. Place that folder in:
-   `SillyTavern/public/scripts/extensions/third-party/`
+2. Place that folder in: `SillyTavern/public/scripts/extensions/third-party/`
 3. Restart SillyTavern and refresh the page.
 4. The bell appears on screen. The **Summary Bell** panel is also in the Extensions menu.
 
 ### Via GitHub
+
 1. Upload this folder to a GitHub repository.
 2. In SillyTavern: Extensions menu, then **Install extension**, then paste the repo link.
 
 ### Updating
+
 Replace the old files with the new ones (`index.js` and `style.css` are the ones that usually change), restart SillyTavern, and refresh the page. Your settings and saved summaries are kept.
 
 ## Settings (Extensions menu, then Summary Bell)
 
-| Setting | What it does |
-|---|---|
-| Remind every N messages | How many messages before the bell turns on. Counts all messages (yours and the character's) and restarts after each summary. Default 25. |
-| Messages to keep visible | How many messages right before the summary are not hidden. Default 2. |
-| Bell location | **Floating** (drag it anywhere) or **Bottom bar** (next to the other icons, only works if your theme has the standard bar). |
-| Reset bell position | Puts the floating bell back in its default spot. |
-| Summary prompt | The prompt that gets sent. You can edit it, and there is a button to restore the default. |
-| Saved summaries | All summaries stored for the current chat. You can read and edit them directly. |
-| Summarize now / Finish last summary / Clear saved summaries | Same buttons as in the bell panel. |
+| Setting                                                     | What it does                                                                                                                             |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Remind every N messages                                     | How many messages before the bell turns on. Counts all messages (yours and the character's) and restarts after each summary. Default 25. |
+| Messages to keep visible                                    | How many messages right before the summary are not hidden. Default 2.                                                                    |
+| Bar side                                                    | **Right** (next to the send button) or **Left**. Only used when Bell location is set to Bottom bar. Ignored in Floating mode.            |
+| Bell location                                               | **Floating** (drag it anywhere) or **Bottom bar** (next to the other icons, only works if your theme has the standard bar).              |
+| Reset bell position                                         | Puts the floating bell back in its default spot.                                                                                         |
+| Summary prompt                                              | The prompt that gets sent. You can edit it, and there is a button to restore the default.                                                |
+| Saved summaries                                             | All summaries stored for the current chat. You can read and edit them directly.                                                          |
+| Summarize now / Finish last summary / Clear saved summaries | Same buttons as in the bell panel.                                                                                                       |
 
 ## Notes
 
@@ -74,5 +77,7 @@ Replace the old files with the new ones (`index.js` and `style.css` are the ones
 ## Troubleshooting
 
 - **Bell is hidden behind another extension:** drag it somewhere else, or use **Reset bell position**.
+- **Bell does not show in the bottom bar:** your theme may not use the standard `#leftSendForm` / `#rightSendForm` bar. Switch Bell location to Floating.
+- **Bell stays on the wrong side of the bottom bar:** check whether your theme reorders the bar with CSS (`order` or `flex-direction`).
 - **Popup did not appear after the summary:** open the bell panel and press **Finish last summary**.
 - **Anything else:** open the browser console (or send a screenshot of the error) and look for lines starting with `[Summary Bell]`.
