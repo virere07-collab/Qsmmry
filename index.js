@@ -44,6 +44,118 @@ const defaults = {
 let pending = null; // { idx, time, sig, shown }
 let busy = false;
 
+/* ---------- styles (inlined, no separate css file) ---------- */
+
+const STYLE = `
+#sb_bell {
+    display: none;
+    position: fixed;
+    right: 14px;
+    bottom: 120px;
+    z-index: 3000;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    align-items: center;
+    justify-content: center;
+    background: var(--SmartThemeBlurTintColor, #222);
+    border: 1px solid var(--SmartThemeBorderColor, #888);
+    color: var(--SmartThemeBodyColor, #eee);
+    font-size: 20px;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+#sb_bell.sb-due {
+    display: flex;
+    animation: sb-ring 2s ease-in-out infinite;
+}
+
+#sb_bell .sb-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    background: #c0556e;
+    color: #fff;
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+@keyframes sb-ring {
+    0%, 60%, 100% { transform: rotate(0deg); }
+    10% { transform: rotate(16deg); }
+    20% { transform: rotate(-14deg); }
+    30% { transform: rotate(10deg); }
+    40% { transform: rotate(-8deg); }
+    50% { transform: rotate(4deg); }
+}
+
+#sb_modal {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(0, 0, 0, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    box-sizing: border-box;
+}
+
+#sb_modal .sb-box {
+    width: 100%;
+    max-width: 560px;
+    max-height: 92vh;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+    box-sizing: border-box;
+    border-radius: 14px;
+    background: var(--SmartThemeBlurTintColor, #1c1c1c);
+    border: 1px solid var(--SmartThemeBorderColor, #777);
+    color: var(--SmartThemeBodyColor, #eee);
+}
+
+#sb_modal h3 {
+    margin: 0;
+}
+
+#sb_modal textarea {
+    flex: 1;
+    min-height: 40vh;
+    resize: none;
+}
+
+#sb_modal .sb-buttons,
+#sb_settings .sb-row {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+
+#sb_settings label {
+    display: block;
+    margin-top: 10px;
+}
+`;
+
+function injectStyle() {
+    if (document.getElementById('sb_style')) return;
+    const el = document.createElement('style');
+    el.id = 'sb_style';
+    el.textContent = STYLE;
+    document.head.appendChild(el);
+}
+
 /* ---------- settings + per-chat state ---------- */
 
 function getSettings() {
@@ -87,7 +199,7 @@ function createBell() {
     if (document.getElementById('sb_bell')) return;
     const bell = document.createElement('div');
     bell.id = 'sb_bell';
-    bell.title = 'Waktunya bikin summary';
+    bell.title = 'Time to write a summary';
     bell.innerHTML = '<i class="fa-solid fa-bell"></i><span class="sb-badge">0</span>';
     bell.addEventListener('click', startSummary);
     document.body.appendChild(bell);
@@ -115,11 +227,11 @@ function startSummary() {
     const st = getState();
 
     if (!ctx.chat.length) {
-        toastr.warning('Belum ada chat.');
+        toastr.warning('No chat yet.');
         return;
     }
     if (pending && Date.now() - pending.time < 300000) {
-        toastr.info('Masih nunggu balasan summary dari char...');
+        toastr.info('Still waiting for the character\'s summary...');
         return;
     }
 
@@ -129,7 +241,7 @@ function startSummary() {
     const ta = document.getElementById('send_textarea');
     const send = document.getElementById('send_but');
     if (!ta || !send) {
-        toastr.error('Kolom chat tidak ketemu.');
+        toastr.error('Could not find the chat input box.');
         return;
     }
 
@@ -170,7 +282,7 @@ function onMessageReceived() {
 function onGenerationStopped() {
     if (pending && !pending.shown) {
         pending = null;
-        toastr.warning('Summary dibatalkan. Pesan prompt masih ada di chat, hapus manual kalau perlu.');
+        toastr.warning('Summary cancelled. The prompt message is still in the chat, delete it manually if needed.');
         updateBell();
     }
 }
@@ -195,12 +307,12 @@ function openModal(P) {
     overlay.id = 'sb_modal';
     overlay.innerHTML = `
         <div class="sb-box">
-            <h3>Cek summary dulu</h3>
-            <small>Boleh kamu edit. Simpan = prompt kamu dihapus, summary di-hide, chat lama di-hide. Batal = tidak ada yang berubah.</small>
+            <h3>Check the summary first</h3>
+            <small>You can edit it. Save = your prompt message is deleted, the summary is hidden, and the old chat is hidden. Cancel = nothing changes.</small>
             <textarea id="sb_modal_text" class="text_pole"></textarea>
             <div class="sb-buttons">
-                <div id="sb_modal_cancel" class="menu_button">Batal</div>
-                <div id="sb_modal_save" class="menu_button">Simpan</div>
+                <div id="sb_modal_cancel" class="menu_button">Cancel</div>
+                <div id="sb_modal_save" class="menu_button">Save</div>
             </div>
         </div>`;
     document.body.appendChild(overlay);
@@ -237,11 +349,11 @@ async function commit(P, text) {
         const chat = ctx.chat;
 
         if (!text) {
-            toastr.error('Summary kosong, tidak disimpan.');
+            toastr.error('The summary is empty, nothing was saved.');
             return;
         }
         if (!chat[P] || !chat[P].is_user || !chat[P + 1]) {
-            toastr.error('Pesan summary tidak ketemu. Tidak ada yang diubah.');
+            toastr.error('Could not find the summary message. Nothing was changed.');
             return;
         }
 
@@ -273,10 +385,10 @@ async function commit(P, text) {
         await runSlash(`/hide ${P}`);
 
         await getContext().saveChat();
-        toastr.success('Summary tersimpan.');
+        toastr.success('Summary saved.');
     } catch (e) {
         console.error('[Summary Bell]', e);
-        toastr.error('Ada error waktu menyimpan. Cek console.');
+        toastr.error('Something went wrong while saving. Check the console.');
     } finally {
         busy = false;
         pending = null;
@@ -296,22 +408,22 @@ function addSettingsUI() {
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
-            <label for="sb_interval">Ingatkan tiap berapa pesan</label>
+            <label for="sb_interval">Remind every N messages</label>
             <input id="sb_interval" type="number" min="2" class="text_pole" />
 
-            <label for="sb_keep">Pesan terakhir yang tetap kelihatan</label>
+            <label for="sb_keep">Messages to keep visible</label>
             <input id="sb_keep" type="number" min="0" class="text_pole" />
 
             <label for="sb_prompt">Summary prompt</label>
             <textarea id="sb_prompt" class="text_pole" rows="8"></textarea>
-            <div id="sb_reset_prompt" class="menu_button">Balikin prompt ke default</div>
+            <div id="sb_reset_prompt" class="menu_button">Restore default prompt</div>
 
-            <label for="sb_memory">Summary tersimpan (chat ini, boleh diedit)</label>
+            <label for="sb_memory">Saved summaries (this chat, editable)</label>
             <textarea id="sb_memory" class="text_pole" rows="8"></textarea>
 
             <div class="sb-row">
-                <div id="sb_now" class="menu_button">Bikin summary sekarang</div>
-                <div id="sb_clear" class="menu_button">Hapus summary tersimpan</div>
+                <div id="sb_now" class="menu_button">Summarize now</div>
+                <div id="sb_clear" class="menu_button">Clear saved summaries</div>
             </div>
         </div>
     </div>`;
@@ -348,7 +460,7 @@ function addSettingsUI() {
     });
     $('#sb_now').on('click', startSummary);
     $('#sb_clear').on('click', async () => {
-        if (!window.confirm('Hapus semua summary tersimpan di chat ini?')) return;
+        if (!window.confirm('Delete all saved summaries in this chat?')) return;
         getState(true).memory = '';
         await getContext().saveMetadata();
         applyInjection();
@@ -372,6 +484,7 @@ function onChatChanged() {
 }
 
 jQuery(() => {
+    injectStyle();
     getSettings();
     createBell();
     addSettingsUI();
@@ -387,3 +500,4 @@ jQuery(() => {
 
     onChatChanged();
 });
+               
