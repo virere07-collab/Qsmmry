@@ -38,7 +38,10 @@ const NO_REPEAT = `- DO NOT REPEAT story beats already existing in LONG-TERM MEM
 const defaults = {
     interval: 25,
     keepVisible: 2,
+    position: 'right',
     prompt: DEFAULT_PROMPT,
+    bellMode: 'float', // 'float' (draggable) or 'bar' (bottom bar icons)
+    bellPos: null, // saved position of the floating bell, as fractions {x, y}
 };
 
 let pending = null; // { idx, time, sig, shown }
@@ -202,8 +205,12 @@ function getCount() {
     return Math.max(0, ctx.chat.length - 1 - last);
 }
 
+let suppressClick = false;
+
 function createBell() {
-    if (document.getElementById('sb_bell')) return;
+    const old = document.getElementById('sb_bell');
+    if (old) old.remove();
+
     const bell = document.createElement('div');
     bell.id = 'sb_bell';
     bell.className = 'interactable';
@@ -211,26 +218,97 @@ function createBell() {
     bell.innerHTML = '<i class="fa-solid fa-bell"></i><span class="sb-badge">0</span>';
     bell.addEventListener('click', onBellClick);
 
-    // Put the bell in the bottom bar next to the other icons.
-    // If that bar is not found (custom theme), fall back to a floating bell.
     const bar = document.getElementById('leftSendForm');
-    if (bar) {
+    if (getSettings().bellMode === 'bar' && bar) {
         bell.classList.add('sb-inbar');
         bar.appendChild(bell);
     } else {
         bell.classList.add('sb-float');
         document.body.appendChild(bell);
+        makeDraggable(bell);
+        applyBellPos();
+    }
+    updateBell();
+}
+
+function applyBellPos() {
+    const bell = document.getElementById('sb_bell');
+    if (!bell || !bell.classList.contains('sb-float')) return;
+    const pos = getSettings().bellPos;
+    if (pos && typeof pos.x === 'number' && typeof pos.y === 'number') {
+        const w = bell.offsetWidth || 48;
+        const h = bell.offsetHeight || 48;
+        bell.style.left = Math.max(0, pos.x * (window.innerWidth - w)) + 'px';
+        bell.style.top = Math.max(0, pos.y * (window.innerHeight - h)) + 'px';
+        bell.style.right = 'auto';
+        bell.style.bottom = 'auto';
+    } else {
+        bell.style.left = '';
+        bell.style.top = '';
+        bell.style.right = '';
+        bell.style.bottom = '';
     }
 }
 
+// Drag the floating bell anywhere. A short tap still presses it.
+function makeDraggable(bell) {
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startY = 0;
+    let origLeft = 0;
+    let origTop = 0;
+
+    bell.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        moved = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        const r = bell.getBoundingClientRect();
+        origLeft = r.left;
+        origTop = r.top;
+        try { bell.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    });
+
+    bell.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) < 8) return;
+        moved = true;
+        const w = bell.offsetWidth;
+        const h = bell.offsetHeight;
+        const x = Math.min(Math.max(0, origLeft + dx), window.innerWidth - w);
+        const y = Math.min(Math.max(0, origTop + dy), window.innerHeight - h);
+        bell.style.left = x + 'px';
+        bell.style.top = y + 'px';
+        bell.style.right = 'auto';
+        bell.style.bottom = 'auto';
+    });
+
+    const stop = () => {
+        if (!dragging) return;
+        dragging = false;
+        if (moved) {
+            const w = bell.offsetWidth;
+            const h = bell.offsetHeight;
+            const r = bell.getBoundingClientRect();
+            getSettings().bellPos = {
+                x: r.left / Math.max(1, window.innerWidth - w),
+                y: r.top / Math.max(1, window.innerHeight - h),
+            };
+            saveSettings();
+            suppressClick = true;
+            setTimeout(() => { suppressClick = false; }, 150);
+        }
+    };
+    bell.addEventListener('pointerup', stop);
+    bell.addEventListener('pointercancel', stop);
+}
+
 function onBellClick() {
-    const s = getSettings();
-    const count = getCount();
-    if (count < Number(s.interval)) {
-        const ok = window.confirm(`Only ${count} of ${s.interval} messages so far. Summarize anyway?`);
-        if (!ok) return;
-    }
-    startSummary();
+    if (suppressClick) return;
+    togglePanel();
 }
 
 function updateBell() {
@@ -247,6 +325,109 @@ function updateBell() {
         : `Summary Bell: ${count}/${s.interval} messages`;
     const badge = bell.querySelector('.sb-badge');
     if (badge) badge.textContent = String(count);
+    refreshPanelStatus();
+}
+
+/* ---------- quick panel (opens when you tap the bell) ---------- */
+
+function createPanel() {
+    if (document.getElementById('sb_panel')) return;
+    const panel = document.createElement('div');
+    panel.id = 'sb_panel';
+    panel.innerHTML = `
+        <div class="sbp-head">
+            <i class="fa-solid fa-bell"></i>
+            <span class="sbp-title">Summary Bell</span>
+            <span id="sbp_close" class="sbp-close fa-solid fa-xmark interactable" title="Close"></span>
+        </div>
+        <div id="sbp_status" class="sbp-status"></div>
+        <div class="sbp-row">
+            <div id="sbp_now" class="menu_button">Summarize now</div>
+            <div id="sbp_finish" class="menu_button">Finish last summary</div>
+        </div>
+        <div class="sbp-grid">
+            <label>Remind every N messages
+                <input id="sbp_interval" type="number" min="2" class="text_pole" />
+            </label>
+            <label>Messages to keep visible
+                <input id="sbp_keep" type="number" min="0" class="text_pole" />
+            </label>
+        </div>
+        <label class="sbp-label" for="sbp_memory">Saved summaries (this chat, editable)</label>
+        <textarea id="sbp_memory" class="text_pole" rows="8"></textarea>
+        <div class="sbp-row">
+            <div id="sbp_clear" class="menu_button">Clear saved summaries</div>
+        </div>
+        <small class="sbp-note">The summary prompt and bell location are in the Extensions menu.</small>`;
+    document.body.appendChild(panel);
+
+    $('#sbp_close').on('click', closePanel);
+    $('#sbp_now').on('click', () => {
+        closePanel();
+        startSummary();
+    });
+    $('#sbp_finish').on('click', () => {
+        closePanel();
+        finishLast();
+    });
+    $('#sbp_interval').on('input', function () {
+        const v = parseInt($(this).val(), 10);
+        if (v >= 2) {
+            getSettings().interval = v;
+            saveSettings();
+            refreshSettingsUI();
+            updateBell();
+        }
+    });
+    $('#sbp_keep').on('input', function () {
+        const v = parseInt($(this).val(), 10);
+        if (v >= 0) {
+            getSettings().keepVisible = v;
+            saveSettings();
+            refreshSettingsUI();
+        }
+    });
+    $('#sbp_memory').on('change', function () {
+        setMemory($(this).val());
+    });
+    $('#sbp_clear').on('click', () => {
+        if (!window.confirm('Delete all saved summaries in this chat?')) return;
+        setMemory('');
+    });
+}
+
+function togglePanel() {
+    const panel = document.getElementById('sb_panel');
+    if (!panel) return;
+    if (panel.classList.contains('sb-open')) {
+        closePanel();
+    } else {
+        refreshSettingsUI();
+        panel.classList.add('sb-open');
+        refreshPanelStatus();
+    }
+}
+
+function closePanel() {
+    const panel = document.getElementById('sb_panel');
+    if (panel) panel.classList.remove('sb-open');
+}
+
+function refreshPanelStatus() {
+    const el = document.getElementById('sbp_status');
+    if (!el) return;
+    const s = getSettings();
+    const count = getCount();
+    const due = count >= Number(s.interval);
+    el.textContent = `${count} of ${s.interval} messages since the last summary` + (due ? ' (time to summarize!)' : '');
+    el.classList.toggle('sbp-due', due);
+}
+
+async function setMemory(val) {
+    getState(true).memory = String(val || '');
+    await getContext().saveMetadata();
+    applyInjection();
+    refreshSettingsUI();
 }
 
 /* ---------- step 1: send the summary prompt ---------- */
@@ -458,97 +639,4 @@ function addSettingsUI() {
             <input id="sb_interval" type="number" min="2" class="text_pole" />
 
             <label for="sb_keep">Messages to keep visible</label>
-            <input id="sb_keep" type="number" min="0" class="text_pole" />
-
-            <label for="sb_prompt">Summary prompt</label>
-            <textarea id="sb_prompt" class="text_pole" rows="8"></textarea>
-            <div id="sb_reset_prompt" class="menu_button">Restore default prompt</div>
-
-            <label for="sb_memory">Saved summaries (this chat, editable)</label>
-            <textarea id="sb_memory" class="text_pole" rows="8"></textarea>
-
-            <div class="sb-row">
-                <div id="sb_now" class="menu_button">Summarize now</div>
-                <div id="sb_finish" class="menu_button">Finish last summary</div>
-                <div id="sb_clear" class="menu_button">Clear saved summaries</div>
-            </div>
-        </div>
-    </div>`;
-    $('#extensions_settings2').append(html);
-
-    $('#sb_interval').val(s.interval).on('input', function () {
-        const v = parseInt($(this).val(), 10);
-        if (v >= 2) {
-            getSettings().interval = v;
-            saveSettings();
-            updateBell();
-        }
-    });
-    $('#sb_keep').val(s.keepVisible).on('input', function () {
-        const v = parseInt($(this).val(), 10);
-        if (v >= 0) {
-            getSettings().keepVisible = v;
-            saveSettings();
-        }
-    });
-    $('#sb_prompt').val(s.prompt).on('input', function () {
-        getSettings().prompt = String($(this).val());
-        saveSettings();
-    });
-    $('#sb_reset_prompt').on('click', () => {
-        getSettings().prompt = DEFAULT_PROMPT;
-        $('#sb_prompt').val(DEFAULT_PROMPT);
-        saveSettings();
-    });
-    $('#sb_memory').on('change', async function () {
-        getState(true).memory = String($(this).val());
-        await getContext().saveMetadata();
-        applyInjection();
-    });
-    $('#sb_now').on('click', startSummary);
-    $('#sb_finish').on('click', finishLast);
-    $('#sb_clear').on('click', async () => {
-        if (!window.confirm('Delete all saved summaries in this chat?')) return;
-        getState(true).memory = '';
-        await getContext().saveMetadata();
-        applyInjection();
-        refreshSettingsUI();
-    });
-}
-
-function refreshSettingsUI() {
-    $('#sb_memory').val(getState().memory || '');
-}
-
-/* ---------- init ---------- */
-
-function onChatChanged() {
-    pending = null;
-    busy = false;
-    closeModal();
-    applyInjection();
-    refreshSettingsUI();
-    updateBell();
-}
-
-jQuery(() => {
-    injectStyle();
-    getSettings();
-    createBell();
-    addSettingsUI();
-
-    const { eventSource, event_types } = getContext();
-    eventSource.on(event_types.MESSAGE_RECEIVED, onMessageReceived);
-    if (event_types.CHARACTER_MESSAGE_RENDERED) {
-        eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, onMessageReceived);
-    }
-    eventSource.on(event_types.MESSAGE_SENT, updateBell);
-    eventSource.on(event_types.MESSAGE_DELETED, updateBell);
-    eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
-    if (event_types.GENERATION_STOPPED) {
-        eventSource.on(event_types.GENERATION_STOPPED, onGenerationStopped);
-    }
-
-    onChatChanged();
-});
-       
+          
