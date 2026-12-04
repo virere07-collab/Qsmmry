@@ -1,0 +1,99 @@
+#sb_bell {
+    display: none;
+    position: fixed;
+    right: 14px;
+    bottom: 120px;
+    z-index: 3000;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    align-items: center;
+    justify-content: center;
+    background: var(--SmartThemeBlurTintColor, #222);
+    border: 1px solid var(--SmartThemeBorderColor, #888);
+    color: var(--SmartThemeBodyColor, #eee);
+    font-size: 20px;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+#sb_bell.sb-due {
+    display: flex;
+    animation: sb-ring 2s ease-in-out infinite;
+}
+
+#sb_bell .sb-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    background: #c0556e;
+    color: #fff;
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+@keyframes sb-ring {
+    0%, 60%, 100% { transform: rotate(0deg); }
+    10% { transform: rotate(16deg); }
+    20% { transform: rotate(-14deg); }
+    30% { transform: rotate(10deg); }
+    40% { transform: rotate(-8deg); }
+    50% { transform: rotate(4deg); }
+}
+
+#sb_modal {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(0, 0, 0, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    box-sizing: border-box;
+}
+
+#sb_modal .sb-box {
+    width: 100%;
+    max-width: 560px;
+    max-height: 92vh;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+    box-sizing: border-box;
+    border-radius: 14px;
+    background: var(--SmartThemeBlurTintColor, #1c1c1c);
+    border: 1px solid var(--SmartThemeBorderColor, #777);
+    color: var(--SmartThemeBodyColor, #eee);
+}
+
+#sb_modal h3 {
+    margin: 0;
+}
+
+#sb_modal textarea {
+    flex: 1;
+    min-height: 40vh;
+    resize: none;
+}
+
+#sb_modal .sb-buttons,
+#sb_settings .sb-row {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+
+#sb_settings label {
+    display: block;
+    margin-top: 10px;
+}
