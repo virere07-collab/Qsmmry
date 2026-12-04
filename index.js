@@ -195,14 +195,42 @@ function applyInjection() {
 
 /* ---------- bell ---------- */
 
+function getCount() {
+    const ctx = getContext();
+    const st = getState();
+    const last = typeof st.lastIndex === 'number' ? st.lastIndex : -1;
+    return Math.max(0, ctx.chat.length - 1 - last);
+}
+
 function createBell() {
     if (document.getElementById('sb_bell')) return;
     const bell = document.createElement('div');
     bell.id = 'sb_bell';
-    bell.title = 'Time to write a summary';
+    bell.className = 'interactable';
+    bell.setAttribute('tabindex', '0');
     bell.innerHTML = '<i class="fa-solid fa-bell"></i><span class="sb-badge">0</span>';
-    bell.addEventListener('click', startSummary);
-    document.body.appendChild(bell);
+    bell.addEventListener('click', onBellClick);
+
+    // Put the bell in the bottom bar next to the other icons.
+    // If that bar is not found (custom theme), fall back to a floating bell.
+    const bar = document.getElementById('leftSendForm');
+    if (bar) {
+        bell.classList.add('sb-inbar');
+        bar.appendChild(bell);
+    } else {
+        bell.classList.add('sb-float');
+        document.body.appendChild(bell);
+    }
+}
+
+function onBellClick() {
+    const s = getSettings();
+    const count = getCount();
+    if (count < Number(s.interval)) {
+        const ok = window.confirm(`Only ${count} of ${s.interval} messages so far. Summarize anyway?`);
+        if (!ok) return;
+    }
+    startSummary();
 }
 
 function updateBell() {
@@ -210,11 +238,13 @@ function updateBell() {
     if (!bell) return;
     const ctx = getContext();
     const s = getSettings();
-    const st = getState();
-    const last = typeof st.lastIndex === 'number' ? st.lastIndex : -1;
-    const count = Math.max(0, ctx.chat.length - 1 - last);
+    const count = getCount();
     const due = ctx.chat.length > 0 && count >= Number(s.interval) && !busy && !pending;
     bell.classList.toggle('sb-due', due);
+    bell.classList.toggle('sb-wait', !!pending);
+    bell.title = due
+        ? `Time to summarize (${count} messages)`
+        : `Summary Bell: ${count}/${s.interval} messages`;
     const badge = bell.querySelector('.sb-badge');
     if (badge) badge.textContent = String(count);
 }
